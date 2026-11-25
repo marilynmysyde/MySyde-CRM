@@ -16,6 +16,21 @@ const LINK_GROUPS = [
     ],
   },
   {
+    label: 'New Platform — Web App, Admin & Rollout',
+    links: [
+      { name: 'Roadmap — 4 phases, labels, who pays', url: 'https://claude.ai/artifact/NRB3VxbTaURGF9hLatf4Qa', note: 'Start here. Approved 2026-11-25. Phase 1: web + admin live on mysyde.com by Jan 8, 2027.' },
+      { name: '[WEB] Public app — next.mysyde.com', url: 'https://next.mysyde.com', note: 'What residents + businesses will see. Moves to mysyde.com on launch (Jan 8, 2027).' },
+      { name: '[ADMIN] Control panel — admin.mysyde.com', url: 'https://admin.mysyde.com', note: 'Sign in as admin@mysyde.com. Password + 2-step code in 1Password ("MySyde Admin").' },
+      { name: '[TEST] Practice copy — staging.mysyde.com', url: 'https://staging.mysyde.com', note: 'Every change goes here first. Never share with the public or partners.' },
+      { name: 'Approved plan — costs, ownership, Plan B', url: 'https://claude.ai/artifact/Xz2NJCHzk7dwSFYYYtRJxE' },
+      { name: '[ENGINE] Vercel — hosting', url: 'https://vercel.com/mysyde' },
+      { name: '[ENGINE] Supabase — live database', url: 'https://supabase.com/dashboard/project/cjymwvyjlumwjcidxvca', note: 'Separate from the CRM’s database.' },
+      { name: '[ENGINE] GitHub — the code', url: 'https://github.com/orgs/OurSyde/repositories' },
+      { name: 'Dev team docs + runbook (GitHub)', url: 'https://github.com/OurSyde/mysyde-monorepo/tree/main/docs' },
+      { name: 'New Platform Rollout (Drive folder — Matin’s quote)', url: 'https://drive.google.com/drive/folders/1FUMmtXHyFJEN9SanPttJPT-cxRphMXKQ', note: 'Matin’s Oct 14, 2026 quote. Superseded by the in-house plan, approved 2026-11-25.' },
+    ],
+  },
+  {
     label: 'Morgan Hill Kiosk — Sales Assets',
     links: [
       { name: 'Morgan Hill Launch Assets (Drive folder)', url: 'https://drive.google.com/drive/folders/1pXsvXVM_HUfKFplQ7s1UnX-BFSVak0rb' },
@@ -49,7 +64,6 @@ const LINK_GROUPS = [
       { name: 'Kiosk Wrap Build (Drive folder — final designer package)', url: 'https://drive.google.com/drive/folders/17jH-rwhlqD3Hx2L1BObZujihYIxEUB9R', note: 'Start with the File Key. Final mockup: soft cloud gray, 2026-10-09.' },
       { name: 'Wrap File Key — FINAL', url: 'https://docs.google.com/document/d/1RE1UV7lV2UHbYOASg4exp3tuSVTD85MXYgTUNv5hJBE/edit' },
       { name: '[Hollister] DRAFT Revocable License', url: 'https://docs.google.com/document/d/1mOKIW2CRpE0q5kC2beVKoLGJe7vUadaDvT4bWJdq1jM/edit', note: 'Modeled on the signed City of Morgan Hill license. Sent to Ana Cortez 2026-10-09.' },
-      { name: 'New Platform Rollout (Drive folder — Matin’s quote)', url: 'https://drive.google.com/drive/folders/1FUMmtXHyFJEN9SanPttJPT-cxRphMXKQ', note: 'Old app → new platform on mysyde.com + mobile app. Quote received 2026-10-14; decisions pending.' },
     ],
   },
   {
