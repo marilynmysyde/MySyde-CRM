@@ -20,6 +20,7 @@ const LINK_GROUPS = [
     links: [
       { name: 'Roadmap — 4 phases, labels, who pays', url: 'https://claude.ai/artifact/NRB3VxbTaURGF9hLatf4Qa', note: 'Start here. Approved 2026-11-25. Phase 1: web + admin live on mysyde.com by Jan 8, 2027.' },
       { name: '[WEB] Public app — next.mysyde.com', url: 'https://next.mysyde.com', note: 'What residents + businesses will see. Moves to mysyde.com on launch (Jan 8, 2027).' },
+      { name: '[WEB] User Guide — how next.mysyde.com works', url: 'https://claude.ai/artifact/Ea48KkaV32YhqB1rsxvZA2', note: 'Page-by-page tour + pre-launch fix list. Signed-in section to fill in together.' },
       { name: '[ADMIN] Control panel — admin.mysyde.com', url: 'https://admin.mysyde.com', note: 'Sign in as admin@mysyde.com. Password + 2-step code in 1Password ("MySyde Admin").' },
       { name: '[TEST] Practice copy — staging.mysyde.com', url: 'https://staging.mysyde.com', note: 'Every change goes here first. Never share with the public or partners.' },
       { name: 'Approved plan — costs, ownership, Plan B', url: 'https://claude.ai/artifact/Xz2NJCHzk7dwSFYYYtRJxE' },
