@@ -28,6 +28,40 @@ function isDueThisWeek(task) {
   return due >= today && due <= weekOut
 }
 
+// ─── Sorting ──────────────────────────────────────────────────────────────────
+// Every column reads top to bottom. "Due date": soonest first (overdue on top),
+// no-date tasks last, ties broken by priority. "Priority": high → low, ties
+// broken by due date. Done column: most recently finished first.
+
+const SORTS = [
+  { key: 'due',      label: 'By due date' },
+  { key: 'priority', label: 'By priority' },
+]
+
+const PRIORITY_RANK = { high: 0, medium: 1, low: 2 }
+
+function byDue(a, b) {
+  if (a.due_date && b.due_date) return a.due_date.localeCompare(b.due_date)
+  if (a.due_date) return -1
+  if (b.due_date) return 1
+  return 0
+}
+
+function byPriority(a, b) {
+  return (PRIORITY_RANK[a.priority] ?? 1) - (PRIORITY_RANK[b.priority] ?? 1)
+}
+
+function sortTasks(list, sortKey) {
+  return [...list].sort((a, b) => {
+    if (a.status === 'done' && b.status === 'done') {
+      return (b.completed_at || b.created_at || '').localeCompare(a.completed_at || a.created_at || '')
+    }
+    const first  = sortKey === 'priority' ? byPriority : byDue
+    const second = sortKey === 'priority' ? byDue : byPriority
+    return first(a, b) || second(a, b) || (a.title || '').localeCompare(b.title || '')
+  })
+}
+
 // ─── Tasks page ───────────────────────────────────────────────────────────────
 
 export default function Tasks() {
@@ -37,6 +71,7 @@ export default function Tasks() {
   const [partners,    setPartners]    = useState([])
   const [filter,      setFilter]      = useState('all')
   const [quickFilters, setQuickFilters] = useState({ mine: false, overdue: false, thisWeek: false })
+  const [sortKey,     setSortKey]     = useState(() => localStorage.getItem('tasks.sort') || 'due')
   const [modal,       setModal]       = useState(false)
   const [openTask,    setOpenTask]    = useState(null)
   const [celebrating, setCelebrating] = useState(false)
@@ -70,11 +105,19 @@ export default function Tasks() {
   const activePartnerIds = [...new Set(tasks.map(t => t.partner_id).filter(Boolean))]
   const filterPartners   = partners.filter(p => activePartnerIds.includes(p.id))
 
-  const visibleTasks = tasks
-    .filter(t => filter === 'all' || t.partner_id === filter)
-    .filter(t => !quickFilters.mine     || t.assigned_to === myName)
-    .filter(t => !quickFilters.overdue  || isOverdue(t))
-    .filter(t => !quickFilters.thisWeek || isDueThisWeek(t))
+  function chooseSort(key) {
+    setSortKey(key)
+    localStorage.setItem('tasks.sort', key)
+  }
+
+  const visibleTasks = sortTasks(
+    tasks
+      .filter(t => filter === 'all' || t.partner_id === filter)
+      .filter(t => !quickFilters.mine     || t.assigned_to === myName)
+      .filter(t => !quickFilters.overdue  || isOverdue(t))
+      .filter(t => !quickFilters.thisWeek || isDueThisWeek(t)),
+    sortKey,
+  )
 
   function handleCreated(task) {
     setTasks(prev => [task, ...prev])
@@ -156,6 +199,21 @@ export default function Tasks() {
             {label}
           </button>
         ))}
+
+        {/* Sort order */}
+        <div className="ml-auto flex items-center gap-1 bg-white border border-[#E5E7EB] rounded-full p-0.5">
+          {SORTS.map(({ key, label }) => (
+            <button
+              key={key}
+              onClick={() => chooseSort(key)}
+              className={`text-xs font-semibold px-3 py-1 rounded-full transition-colors ${
+                sortKey === key ? 'bg-[#1D4ED8] text-white' : 'text-[#6B7280] hover:text-[#1D4ED8]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {/* Board */}
