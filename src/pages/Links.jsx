@@ -6,7 +6,7 @@ const LINK_GROUPS = [
   {
     label: 'MySyde — Core',
     links: [
-      { name: 'Website', url: 'https://mysyde.com' },
+      { name: 'Website (new platform, live 2026-11-28)', url: 'https://mysyde.com' },
       { name: 'Kiosk Landing Page', url: 'https://mysyde.com/kiosk' },
       { name: 'Kiosk Product Site', url: 'https://mysydekiosk.com' },
       { name: 'MySyde Connect (CRM)', url: 'https://crm.mysyde.com' },
@@ -19,8 +19,8 @@ const LINK_GROUPS = [
     label: 'New Platform — Web App, Admin & Rollout',
     links: [
       { name: 'Roadmap — 4 phases, labels, who pays', url: 'https://claude.ai/artifact/NRB3VxbTaURGF9hLatf4Qa', note: 'Start here. Approved 2026-11-25. Phase 1: web + admin live on mysyde.com by Jan 8, 2027.' },
-      { name: '[WEB] Public app — next.mysyde.com', url: 'https://next.mysyde.com', note: 'What residents + businesses will see. Moves to mysyde.com on launch (Jan 8, 2027).' },
-      { name: '[WEB] User Guide — how next.mysyde.com works', url: 'https://claude.ai/artifact/Ea48KkaV32YhqB1rsxvZA2', note: 'Page-by-page tour + pre-launch fix list. Signed-in section to fill in together.' },
+      { name: '[WEB] Public app — mysyde.com', url: 'https://mysyde.com', note: 'Live on mysyde.com since 2026-11-28 (switched from WordPress). next.mysyde.com still works.' },
+      { name: '[WEB] User Guide — how mysyde.com works', url: 'https://claude.ai/artifact/Ea48KkaV32YhqB1rsxvZA2', note: 'Page-by-page tour + pre-launch fix list. Signed-in section to fill in together.' },
       { name: '[ADMIN] Control panel — admin.mysyde.com', url: 'https://admin.mysyde.com', note: 'Sign in as admin@mysyde.com. Password + 2-step code in 1Password ("MySyde Admin").' },
       { name: '[ADMIN] Playbook — admin how-tos, going live, restore a backup', url: 'https://claude.ai/artifact/UNHadeFaALGHLQ7HXYqxHj', note: 'Sign in, moderation, businesses + owners, user requests, release + rollback, backups. Added 2026-11-26.' },
       { name: '[TEST] Practice copy — staging.mysyde.com', url: 'https://staging.mysyde.com', note: 'Every change goes here first. Never share with the public or partners.' },
@@ -55,8 +55,8 @@ const LINK_GROUPS = [
     links: [
       { name: 'Kiosk Side 1 — morganhill.mysyde.com', url: 'https://morganhill.mysyde.com', note: 'What the Side 1 (front) screen runs. Not phone-friendly yet — open on a desktop.' },
       { name: 'Kiosk Side 2 — morgan-hill.mysyde.com', url: 'https://morgan-hill.mysyde.com', note: 'What the Side 2 (back) screen runs. Not phone-friendly yet — open on a desktop.' },
-      { name: 'Kiosk QR Landing — mysyde.com/kiosk', url: 'https://mysyde.com/kiosk', note: 'Both physical QR codes (front + back panel) point here as of 2026-08-31. Joins subscribers to Funnel 1.' },
-      { name: 'Advertise-Here QR Landing — mysyde.com/advertise', url: 'https://mysyde.com/advertise', note: 'Wrap "Advertise Here" panel QR. Joins Business - Kiosk QR, triggers Funnel 4.' },
+      { name: 'Kiosk QR Landing — mysyde.com/kiosk', url: 'https://mysyde.com/kiosk', note: 'Both physical QR codes point here. Since 2026-11-29 a signup page on the new site; email joins MailerLite "User - Kiosk QR Signup" (Funnel 1).' },
+      { name: 'Advertise-Here QR Landing — mysyde.com/advertise', url: 'https://mysyde.com/advertise', note: 'Wrap "Advertise Here" panel QR. Since 2026-11-29 a signup page on the new site; email joins MailerLite "Business - Kiosk QR" (Advertise Here workflow).' },
     ],
   },
   {
@@ -98,7 +98,7 @@ const LINK_GROUPS = [
       { name: 'Plann That', url: 'https://web.plannthat.com' },
       { name: 'Scalefusion (kiosk remote viewer/MDM)', url: 'https://app.scalefusion.com/users/sign_in', note: 'Login: marilyn@mysyde.com' },
       { name: 'PostHog (analytics)', url: 'https://app.posthog.com' },
-      { name: 'WordPress Admin (mysyde.com)', url: null, note: 'Add login URL — not in .env yet' },
+      { name: 'WordPress (old mysyde.com, retired)', url: null, note: 'mysyde.com moved to the new platform 2026-11-28. GoDaddy WordPress hosting can be cancelled after a few weeks.' },
       { name: 'Canva', url: null, note: 'Add brand kit URL' },
       { name: 'GitHub — mysyde-crm', url: 'https://github.com/marilynmysyde/MySyde-CRM' },
       { name: 'Vercel Dashboard', url: 'https://vercel.com/dashboard' },
