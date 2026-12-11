@@ -17,6 +17,8 @@ import Dashboard from './pages/Dashboard'
 import DealRecord from './pages/DealRecord'
 import PartnerRecord from './pages/PartnerRecord'
 import Links from './pages/Links'
+import Screens from './pages/Screens'
+import Player from './pages/Player'
 
 const queryClient = new QueryClient()
 
@@ -27,6 +29,8 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
+            {/* Kiosk screen player: no login, runs full screen on each kiosk side */}
+            <Route path="/play/:screenKey" element={<Player />} />
             <Route path="/" element={<RequireAuth><Shell /></RequireAuth>}>
               <Route index element={<Navigate to="/dashboard" replace />} />
               <Route path="board"          element={<Board />} />
@@ -39,6 +43,7 @@ export default function App() {
               <Route path="contacts/:id"   element={<ContactRecord />} />
               <Route path="kiosks"         element={<Kiosks />} />
               <Route path="kiosks/:id"     element={<KioskRecord />} />
+              <Route path="screens"        element={<Screens />} />
               <Route path="calendar"       element={<Calendar />} />
               <Route path="dashboard"      element={<Dashboard />} />
               <Route path="links"          element={<Links />} />

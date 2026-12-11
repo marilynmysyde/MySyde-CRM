@@ -11,6 +11,7 @@ const NAV_TABS = [
   { label: 'Social',    to: '/social' },
   { label: 'Contacts',  to: '/contacts' },
   { label: 'Kiosks',    to: '/kiosks' },
+  { label: 'Screens',   to: '/screens' },
   { label: 'Calendar',  to: '/calendar' },
   { label: 'Dashboard', to: '/dashboard' },
   { label: 'Links',     to: '/links' },

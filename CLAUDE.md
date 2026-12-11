@@ -6,6 +6,15 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 MySyde Connect — the internal operating system for MySyde (Aligned Abundance Inc.). Manages sales pipeline for kiosk ad space, partner relationships, social content, task tracking, and kiosk operations across 7+ community association partners.
 
+## Kiosk screens: in-house, no outside tools (decided 2026-12-11)
+
+Marilyn's decision: MySyde runs its own kiosk screen system. Mandoe (ad scheduler; license ends 2026-12-19) and Scalefusion (lockdown + remote view) are being replaced because of months of admin-panel problems and slow or no support. Don't propose another signage vendor.
+
+- **Player:** `/play/<screen key>` (`src/pages/Player.jsx`), no login. One per kiosk side (Side 1 front, Side 2 back), 2160 × 3840 portrait: top banner 768 px, middle 2304 px (kiosk app in an iframe, takeover ads when idle), bottom banner 768 px. Add `?preview=1` to look without counting plays.
+- **Admin:** Screens tab (`src/pages/Screens.jsx`): screens online/offline, now playing, reload button, ad uploads, plays over 30 days.
+- **Database:** `supabase/2026-12-11-screens.sql` (tables `screens`, `screen_ads`, `screen_play_counts`; functions `screen_playlist` / `screen_checkin`; bucket `screen-ads`). The player can only call those two functions with its key.
+- **Lockdown (replaces Scalefusion):** Windows built-in kiosk mode (Assigned Access) running Edge full screen on the player link. Emergency remote access: Quick Assist or Chrome Remote Desktop.
+
 ## Commands
 
 ```bash
