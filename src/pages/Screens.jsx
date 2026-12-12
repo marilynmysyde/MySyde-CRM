@@ -31,9 +31,9 @@ function isOnline(screen, now) {
 
 function adState(ad) {
   const t = today()
-  if (!ad.active) return { label: 'Off', cls: 'bg-gray-100 text-gray-500' }
+  if (!ad.active) return { label: 'Off', cls: 'bg-[#F9FAFB] text-[#6B7280]' }
   if (ad.run_start && ad.run_start > t) return { label: 'Scheduled', cls: 'bg-[#1D4ED8]/10 text-[#1D4ED8]' }
-  if (ad.run_end && ad.run_end < t) return { label: 'Ended', cls: 'bg-gray-100 text-gray-500' }
+  if (ad.run_end && ad.run_end < t) return { label: 'Ended', cls: 'bg-[#F9FAFB] text-[#6B7280]' }
   if (ad.deals?.stage === 'closed_lost') return { label: 'Deal lost', cls: 'bg-[#E11D48]/10 text-[#E11D48]' }
   return { label: 'Playing', cls: 'bg-[#10B981]/10 text-[#10B981]' }
 }
@@ -56,6 +56,7 @@ export default function Screens() {
   const [kiosks, setKiosks]   = useState([])
   const [deals, setDeals]     = useState([])
   const [setupNeeded, setSetupNeeded] = useState(false)
+  const [loadError, setLoadError] = useState(false)
   const [loading, setLoading] = useState(true)
   const [showAddScreen, setShowAddScreen] = useState(false)
   const [editScreen, setEditScreen] = useState(null)
@@ -72,7 +73,11 @@ export default function Screens() {
       supabase.from('deals').select('id, title, placement_type, screen, run_start, run_end, stage, kiosk_id')
         .not('stage', 'eq', 'closed_lost').order('created_at', { ascending: false }),
     ])
-    setSetupNeeded(Boolean(s.error || a.error))
+    // Only a missing table means the SQL hasn't been run; anything else is a
+    // passing network or login problem, shown as a load error instead.
+    const missing = e => e && (['42P01', 'PGRST205'].includes(e.code) || /does not exist|could not find the table/i.test(e.message ?? ''))
+    setSetupNeeded(Boolean(missing(s.error) || missing(a.error)))
+    setLoadError(!missing(s.error) && !missing(a.error) && Boolean(s.error || a.error))
     setScreens(s.data ?? [])
     setAds(a.data ?? [])
     setPlays(Object.fromEntries((p.data ?? []).map(r => [r.ad_id, r.plays])))
@@ -96,7 +101,8 @@ export default function Screens() {
     const at = new Date().toISOString()
     setNow(Date.now())
     setScreens(list => list.map(s => s.id === screen.id ? { ...s, reload_requested_at: at } : s))
-    await supabase.from('screens').update({ reload_requested_at: at }).eq('id', screen.id)
+    const { error } = await supabase.from('screens').update({ reload_requested_at: at }).eq('id', screen.id)
+    if (error) { alert(`Couldn't send the reload: ${error.message}`); load() }
   }
 
   async function updateAd(ad, patch) {
@@ -132,6 +138,12 @@ export default function Screens() {
             Run <code className="font-mono text-xs bg-white px-1 py-0.5 rounded">supabase/2026-12-11-screens.sql</code> in
             the Supabase SQL editor (CRM project), then reload this page.
           </p>
+        </div>
+      )}
+
+      {loadError && !loading && (
+        <div className="mb-6 rounded-[14px] border border-[#E11D48] bg-[#E11D48]/10 p-4 text-sm">
+          Couldn't load the screens just now. It retries every 30 seconds; reload the page if this stays.
         </div>
       )}
 
@@ -226,7 +238,7 @@ export default function Screens() {
               <div key={ad.id} className={`flex items-center gap-4 px-4 py-3 ${i ? 'border-t border-[#E5E7EB]' : ''}`}>
                 <div className={`shrink-0 bg-[#111827] rounded overflow-hidden ${ad.zone === 'middle' ? 'w-16 h-[68px]' : 'w-28 h-10'}`}>
                   {ad.media_type === 'video'
-                    ? <video src={ad.file_url} muted className="w-full h-full object-cover" />
+                    ? <video src={ad.file_url} muted preload="metadata" className="w-full h-full object-cover" />
                     : <img src={ad.file_url} alt="" className="w-full h-full object-cover" />}
                 </div>
                 <div className="min-w-0 flex-1">
@@ -501,7 +513,7 @@ function UploadModal({ kiosks, deals, onClose, onSaved }) {
           </div>
         </div>
         <div>
-          <label className={labelCls}>File ({wantW} × {wantH} px · JPG, PNG or MP4)</label>
+          <label className={labelCls}>File ({wantW} × {wantH} px · JPG, PNG, WebP or MP4)</label>
           <input className={inputCls} type="file" required accept="image/jpeg,image/png,image/webp,video/mp4"
                  onChange={e => pickFile(e.target.files?.[0] ?? null)} />
           {sizeOff && (
@@ -557,7 +569,7 @@ function UploadModal({ kiosks, deals, onClose, onSaved }) {
 
 function Modal({ title, onClose, children }) {
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center p-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-50 bg-[#111827]/40 flex items-center justify-center p-4" onMouseDown={onClose}>
       <div className="bg-white rounded-[14px] w-full max-w-lg max-h-[90vh] overflow-y-auto p-5 shadow-xl"
            onMouseDown={e => e.stopPropagation()}>
         <div className="flex items-center justify-between mb-4">

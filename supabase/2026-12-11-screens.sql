@@ -98,7 +98,7 @@ create or replace function screen_playlist(p_key text)
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 declare
   s      screens%rowtype;
@@ -167,7 +167,7 @@ create or replace function screen_checkin(
 returns jsonb
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, pg_temp
 as $$
 declare
   s screens%rowtype;
@@ -177,24 +177,34 @@ begin
     return null;
   end if;
 
+  -- The heartbeat is saved first, on its own, so a bad play entry below can
+  -- never make the screen look offline.
   update screens
      set last_seen_at   = now(),
-         now_playing    = p_now_playing,
+         now_playing    = case when pg_column_size(p_now_playing) <= 2000 then p_now_playing end,
          player_version = left(p_version, 40)
    where id = s.id;
 
-  -- Only count real ads, only hours from the last 2 days (a player that was
-  -- offline catches up), and at most 2000 plays per ad per hour per report.
+  -- Only ads meant for this screen (its side and kiosk), only hours from the
+  -- last 7 days (a player that was offline catches up), and never more than
+  -- 1200 plays per ad per hour in total: the most a 3-second banner can show.
   if jsonb_typeof(p_plays) = 'array' then
-    insert into screen_play_counts (screen_id, ad_id, hour, plays)
-    select s.id, a.id, date_trunc('hour', (x->>'hour')::timestamptz) as h,
-           least(sum(greatest(coalesce((x->>'plays')::int, 0), 0)), 2000)
-    from jsonb_array_elements(p_plays) x
-    join screen_ads a on a.id::text = x->>'ad_id'
-    where (x->>'hour')::timestamptz between now() - interval '2 days' and now() + interval '1 hour'
-    group by a.id, h
-    on conflict (screen_id, ad_id, hour)
-      do update set plays = screen_play_counts.plays + excluded.plays;
+    begin
+      insert into screen_play_counts (screen_id, ad_id, hour, plays)
+      select s.id, a.id, date_trunc('hour', (x->>'hour')::timestamptz) as h,
+             least(sum(greatest(coalesce((x->>'plays')::int, 0), 0)), 1200)
+      from jsonb_array_elements(p_plays) x
+      join screen_ads a on a.id::text = x->>'ad_id'
+      where (a.screen = 'both' or a.screen = s.side)
+        and (a.kiosk_id is null or a.kiosk_id = s.kiosk_id)
+        and (x->>'hour')::timestamptz between now() - interval '7 days' and now() + interval '1 hour'
+      group by a.id, h
+      on conflict (screen_id, ad_id, hour)
+        do update set plays = least(screen_play_counts.plays + excluded.plays, 1200);
+    exception when others then
+      -- Malformed entry: skip this batch of counts, keep the heartbeat.
+      null;
+    end;
   end if;
 
   return jsonb_build_object('reload_requested_at', s.reload_requested_at);
@@ -215,9 +225,18 @@ insert into storage.buckets (id, name, public)
 values ('screen-ads', 'screen-ads', true)
 on conflict (id) do update set public = true;
 
+-- Only image and video files can go in (no HTML or SVG on a public URL).
+update storage.buckets
+   set allowed_mime_types = array['image/jpeg','image/png','image/webp','image/gif','video/mp4']
+ where id = 'screen-ads';
+
+drop policy if exists "screen_ads_team_select" on storage.objects;
 drop policy if exists "screen_ads_team_insert" on storage.objects;
 drop policy if exists "screen_ads_team_update" on storage.objects;
 drop policy if exists "screen_ads_team_delete" on storage.objects;
+-- Deleting files needs read access too, or remove() quietly does nothing.
+create policy "screen_ads_team_select" on storage.objects for select to authenticated
+  using (bucket_id = 'screen-ads');
 create policy "screen_ads_team_insert" on storage.objects for insert to authenticated
   with check (bucket_id = 'screen-ads');
 create policy "screen_ads_team_update" on storage.objects for update to authenticated

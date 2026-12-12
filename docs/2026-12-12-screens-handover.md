@@ -65,6 +65,24 @@ Repo `marilynmysyde/MySyde-CRM`, branch `claude/intelligent-ramanujan-n2rhla`. N
 - Walk Marilyn through running the SQL file, merging, deploying, and promoting in Vercel (pushing alone doesn't go live).
 - Add the "Morgan Hill · Side 1" and "Side 2" screens, preview them on the laptop, then put one real side on our player while Mandoe still runs the other.
 
+## Review (2026-12-11): done, fixes applied
+
+`/code-review` plus 3 checker agents (intent, breakage, database). Fixed on this branch:
+- Plays are now counted only once an ad has actually loaded. A broken file no longer loops and fakes plays, and a lone banner image retries after an outage.
+- The kiosk app iframe is sandboxed, so it can't navigate the screen away from the player. It reloads itself after an internet outage.
+- The screen reloads itself 30 seconds after a crash. Pending play counts survive a restart. It checks in straight away on load. A screen removed in the CRM stops playing.
+- Database: the heartbeat can't be broken by a bad play entry. Play counts only go to ads meant for that screen, capped at 1,200 per ad per hour. Ad files can be deleted properly (storage read policy). The bucket only accepts image and video types.
+- Screens tab: the reload button reports failures, a network blip no longer shows "setup needed", and colors are on the brand palette.
+
+The database checker confirmed the SQL is safe: it only adds new things and touches no existing tables. Rollback SQL is in its report (drop the 3 storage policies, the bucket, the 2 functions, the view and the 3 tables).
+
+## Still open after review
+
+1. **Idle detection needs one line in the kiosk app** (platform repo `OurSyde/mysyde-monorepo`). It should post `parent.postMessage({type:'mysyde:activity'}, '*')` on every pointerdown/keydown. Without it, someone who keeps using the app past the takeover interval can be interrupted by a takeover. The player already listens for it.
+2. **Check the kiosk app inside the player on TEST:** map, search, the on-screen keyboard, and any outbound links. The new sandbox blocks pop-ups, new tabs and alert dialogs.
+3. **Offline after a reboot:** there's no service worker yet. If the PC restarts while the internet is down, the page itself can't load. Fine while the internet is stable; worth adding later.
+4. Known trade-off: if an ad's side or kiosk is edited, plays waiting to be sent for its old side are dropped.
+
 ## Open risks
 
 - Unknown whether morganhill.mysyde.com allows being shown inside another page. If the middle is blank, that's a header change in the platform repo (`OurSyde/mysyde-monorepo`).
