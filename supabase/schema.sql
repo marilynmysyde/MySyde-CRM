@@ -164,6 +164,24 @@ create table activity_log (
   created_at  timestamp with time zone default now()
 );
 
+-- Payments ledger: one row per real payment received (Chamber 10% report).
+-- From 2026-10-27-payments-ledger.sql + 2026-12-12-payments-hardening.sql.
+-- A deal with payments can't be deleted (on delete restrict), and the same
+-- Stripe payment can't be saved twice (stripe_ref unique).
+create table if not exists payments (
+  id          uuid primary key default gen_random_uuid(),
+  deal_id     uuid not null references deals(id) on delete restrict,
+  amount      numeric(10,2) not null,            -- positive = received, negative = refund
+  paid_on     date not null,                      -- Pacific day the money arrived
+  method      text not null default 'stripe',     -- stripe | check | ach | cash | other
+  stripe_ref  text,                               -- in_… / cs_… (null when typed in by hand)
+  notes       text,
+  created_at  timestamptz not null default now()
+);
+create index if not exists payments_paid_on_idx on payments (paid_on);
+create index if not exists payments_deal_idx    on payments (deal_id);
+create unique index if not exists payments_stripe_ref_key on payments (stripe_ref);
+
 
 -- ─────────────────────────────────────────────────────────
 -- MIGRATION: Phase 5 — add gmail_linked to existing DBs

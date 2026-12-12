@@ -99,6 +99,7 @@ export default function DealRecord() {
   const [stageOpen, setStageOpen] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [deleting, setDeleting]           = useState(false)
+  const [deleteError, setDeleteError]     = useState('')
 
   // Close deal workflow
   const [pendingClose, setPendingClose] = useState(null) // 'closed_won' | 'closed_lost'
@@ -335,7 +336,17 @@ export default function DealRecord() {
   async function deleteDeal() {
     if (deal.id?.startsWith('sample-')) { navigate('/board'); return }
     setDeleting(true)
-    await supabase.from('deals').delete().eq('id', deal.id)
+    setDeleteError('')
+    const { error } = await supabase.from('deals').delete().eq('id', deal.id)
+    setDeleting(false)
+    if (error) {
+      // 23503 = the deal still has payments (payments keep the deal; the
+      // Chamber report needs them). Anything else: show the error.
+      setDeleteError(error.code === '23503'
+        ? "This deal has payments recorded, so it can't be deleted. Move it to Lost instead."
+        : `Couldn't delete: ${error.message}`)
+      return
+    }
     navigate('/board')
   }
 
@@ -406,9 +417,9 @@ export default function DealRecord() {
 
         {confirmDelete ? (
           <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-500" style={{ fontFamily: 'Manrope, sans-serif' }}>Delete this deal?</span>
+            <span className={`text-xs ${deleteError ? 'text-red-600' : 'text-gray-500'}`} style={{ fontFamily: 'Manrope, sans-serif' }}>{deleteError || 'Delete this deal?'}</span>
             <button
-              onClick={() => setConfirmDelete(false)}
+              onClick={() => { setConfirmDelete(false); setDeleteError('') }}
               className="text-xs text-gray-400 hover:text-gray-600 px-2 py-1 rounded"
               style={{ fontFamily: 'Manrope, sans-serif' }}
             >
