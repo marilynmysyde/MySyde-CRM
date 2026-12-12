@@ -125,10 +125,12 @@ function jsonResponse(body: Record<string, unknown>, status = 200) {
 // Stripe unix-seconds timestamp of the payment; falls back to now.
 function pacificDay(paidAtSec?: number | null): string {
   const d = typeof paidAtSec === 'number' && paidAtSec > 0 ? new Date(paidAtSec * 1000) : new Date()
-  // en-CA formats as YYYY-MM-DD
-  return new Intl.DateTimeFormat('en-CA', {
+  // build YYYY-MM-DD from parts (doesn't depend on a locale's date layout)
+  const parts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(d)
+  }).formatToParts(d)
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? ''
+  return `${get('year')}-${get('month')}-${get('day')}`
 }
 
 async function logPayment(
