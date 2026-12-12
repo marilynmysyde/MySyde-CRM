@@ -30,7 +30,10 @@
 //
 // Register in Stripe: Developers → Webhooks → Add endpoint
 //   URL: https://wyguubkjefkefqosguio.supabase.co/functions/v1/stripe-checkout-webhook
-//   Event: checkout.session.completed
+//   Events: checkout.session.completed  AND  invoice.paid
+//   (invoice.paid added 2026-10-27 so monthly auto-charges are logged to the
+//   payments ledger; without it enabled on the endpoint, only first checkouts
+//   are seen.)
 
 import Stripe from 'https://esm.sh/stripe@14.21.0?target=deno'
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2'
@@ -106,6 +109,102 @@ async function notifyMarilyn(subject: string, text: string) {
   })
 }
 
+// ── Payments ledger (added 2026-10-27) ────────────────────────────────────
+// Every real payment is logged to the `payments` table so the Chamber 10%
+// quarterly report (see workflows/finance/chamber-payout-sop.md) is exact.
+// Additive only: never edits or deletes an existing payment. Idempotent: the
+// Stripe id (in_… / cs_…) is stored in notes and checked before inserting.
+function jsonResponse(body: Record<string, unknown>, status = 200) {
+  return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
+}
+
+// paid_on is the PACIFIC calendar day of the payment (fixed 2026-12-12). It
+// used to be the UTC day the webhook ran, so an evening charge (e.g. Oct 31,
+// 10:50 PM PT) landed on the next day, and a Dec 31 evening charge would have
+// counted in the wrong quarter for the Chamber payout. `paidAtSec` is the
+// Stripe unix-seconds timestamp of the payment; falls back to now.
+function pacificDay(paidAtSec?: number | null): string {
+  const d = typeof paidAtSec === 'number' && paidAtSec > 0 ? new Date(paidAtSec * 1000) : new Date()
+  // build YYYY-MM-DD from parts (doesn't depend on a locale's date layout)
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(d)
+  const get = (t: string) => parts.find((p) => p.type === t)?.value ?? ''
+  return `${get('year')}-${get('month')}-${get('day')}`
+}
+
+// YYYY-MM-DD + whole months, on the calendar date only (no clock, so no time
+// zone can shift it). Same overflow as Date#setMonth (Jan 31 + 1 → Mar 3).
+function addMonthsToDay(day: string, months: number): string {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1 + months, d)).toISOString().slice(0, 10)
+}
+
+async function logPayment(
+  supabase: ReturnType<typeof createClient>,
+  dealId: string, amount: number, stripeRef: string, note: string,
+  paidAtSec?: number | null,
+): Promise<'logged' | 'duplicate'> {
+  const { data: dup } = await supabase.from('payments').select('id').ilike('notes', `%${stripeRef}%`).limit(1)
+  if (dup && dup.length) return 'duplicate'
+  const { error } = await supabase.from('payments').insert({
+    deal_id: dealId,
+    amount,
+    paid_on: pacificDay(paidAtSec),
+    method: 'stripe',
+    notes: `${note} Stripe: ${stripeRef}.`,
+  })
+  if (error) throw error
+  return 'logged'
+}
+
+// Recurring monthly charges (and the first charge of a subscription) arrive as
+// invoice.paid. Match to a kiosk deal by billing email -> contact -> partner,
+// then by amount. If it can't be matched with confidence, log nothing and tell
+// Marilyn; never guess.
+async function handleInvoicePaid(invoice: Record<string, any>) {
+  const amount = (invoice.amount_paid ?? 0) / 100
+  if (amount <= 0) return jsonResponse({ skipped: true, reason: 'zero-amount invoice' })
+
+  const supabase = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!)
+  const email: string | null = invoice.customer_email ?? null
+  const customerName: string | null = invoice.customer_name ?? null
+
+  let partnerId: string | null = null
+  if (email) {
+    const { data: c } = await supabase.from('contacts').select('partner_id').eq('email', email).limit(1)
+    partnerId = c?.[0]?.partner_id ?? null
+  }
+  if (!partnerId && customerName) {
+    const { data: p } = await supabase.from('partners').select('id').ilike('name', customerName).limit(1)
+    partnerId = p?.[0]?.id ?? null
+  }
+  if (!partnerId) {
+    // Most likely an old-app subscription or something unrelated to the kiosk.
+    return jsonResponse({ skipped: true, reason: 'no kiosk partner matches this invoice' })
+  }
+
+  // Deals already tied to a self-serve Stripe checkout (cs_live_ in notes) for this partner.
+  const { data: deals } = await supabase
+    .from('deals')
+    .select('id, title, monthly_rate')
+    .eq('partner_id', partnerId)
+    .ilike('notes', '%cs_live_%')
+  const byAmount = (deals ?? []).filter((d) => Math.abs(Number(d.monthly_rate) - amount) < 0.01)
+
+  if (byAmount.length !== 1) {
+    await notifyMarilyn(
+      `⚠️ Stripe payment needs matching — $${amount.toFixed(2)}`,
+      `A $${amount.toFixed(2)} Stripe payment (${invoice.id}) came in from ${customerName ?? email}, but I couldn't match it to exactly one kiosk deal (${deals?.length ?? 0} Stripe deals for that partner, ${byAmount.length} at that amount). Nothing was logged. Tell Claude the deal and it will add the payment.`,
+    )
+    return jsonResponse({ skipped: true, reason: 'could not match to exactly one deal' })
+  }
+
+  const paidAt: number | null = invoice.status_transitions?.paid_at ?? invoice.created ?? null
+  const result = await logPayment(supabase, byAmount[0].id, amount, invoice.id, 'Recurring monthly charge (auto-logged).', paidAt)
+  return jsonResponse({ success: true, payment: result, deal_id: byAmount[0].id })
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS })
 
@@ -126,6 +225,14 @@ Deno.serve(async (req) => {
     return new Response(JSON.stringify({ error: `Signature verification failed: ${err.message}` }), {
       status: 400, headers: { ...CORS, 'Content-Type': 'application/json' },
     })
+  }
+
+  if (event.type === 'invoice.paid') {
+    try {
+      return await handleInvoicePaid(event.data.object)
+    } catch (err) {
+      return jsonResponse({ error: err.message }, 500)
+    }
   }
 
   if (event.type !== 'checkout.session.completed') {
@@ -221,7 +328,9 @@ Deno.serve(async (req) => {
       contactId = newContact.id
     }
 
-    const today = new Date()
+    // The sale's calendar day in Pacific time (was the UTC day: an evening
+    // checkout started the run, and the Mailerlite start date, a day late).
+    const startDay = pacificDay(event.created ?? null)
     const paymentLinkUrl = session.url ?? `https://buy.stripe.com/${paymentLinkId}`
 
     // Match a deal the team already entered by hand (e.g. Rosy's at the
@@ -250,7 +359,7 @@ Deno.serve(async (req) => {
       // Keep the hand-entered terms (rate, months, screen, run dates) —
       // those were negotiated. Just record the payment and move it forward.
       months = matchedDeal.months ?? catalogEntry.months
-      const paidNote = `Paid via self-serve Stripe checkout ${today.toISOString().slice(0, 10)}. Session: ${session.id}.`
+      const paidNote = `Paid via self-serve Stripe checkout ${startDay}. Session: ${session.id}.`
       const { data: updated, error: updErr } = await supabase
         .from('deals')
         .update({
@@ -264,8 +373,7 @@ Deno.serve(async (req) => {
       if (updErr) throw updErr
       deal = updated
     } else {
-      const runEnd = new Date(today)
-      runEnd.setMonth(runEnd.getMonth() + catalogEntry.months)
+      const runEndDay = addMonthsToDay(startDay, catalogEntry.months)
 
       const { data: created, error: dealErr } = await supabase
         .from('deals')
@@ -281,8 +389,8 @@ Deno.serve(async (req) => {
           monthly_rate: catalogEntry.monthly_rate,
           months: catalogEntry.months,
           design_status: 'none',
-          run_start: today.toISOString().slice(0, 10),
-          run_end: runEnd.toISOString().slice(0, 10),
+          run_start: startDay,
+          run_end: runEndDay,
           stripe_payment_link: paymentLinkUrl,
           notes: `Auto-created from self-serve Stripe checkout. Session: ${session.id}. Review placement_type/package_key and confirm run dates.`,
         })
@@ -292,8 +400,16 @@ Deno.serve(async (req) => {
       deal = created
     }
 
-    const runEnd = new Date(today)
-    runEnd.setMonth(runEnd.getMonth() + months)
+    // Ledger: one-time checkouts are logged here. Subscription checkouts are
+    // logged by invoice.paid instead (it also fires for the first charge), so
+    // skip them here to avoid a double entry. Never blocks the sale flow.
+    if (session.mode === 'payment' && session.amount_total) {
+      try {
+        await logPayment(supabase, deal.id, session.amount_total / 100, session.id, 'One-time checkout payment (auto-logged).', event.created ?? null)
+      } catch (_err) { /* ledger is best-effort here; the sale flow continues */ }
+    }
+
+    const adEndDay = addMonthsToDay(startDay, months)
 
     // Mailerlite — Funnel 5 trigger
     await mailerliteUpsert(email, {
@@ -301,8 +417,8 @@ Deno.serve(async (req) => {
       business_name: businessName,
       advertiser_type: 'paid_launch',
       kiosk_ad_placement: catalogEntry.name,
-      kiosk_ad_start_date: today.toISOString().slice(0, 10),
-      kiosk_ad_end_date: runEnd.toISOString().slice(0, 10),
+      kiosk_ad_start_date: startDay,
+      kiosk_ad_end_date: adEndDay,
     })
 
     // Notify Marilyn — no closed sale should be silent
