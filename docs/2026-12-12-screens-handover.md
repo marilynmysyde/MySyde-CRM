@@ -45,6 +45,20 @@ Repo `marilynmysyde/MySyde-CRM`, branch `claude/intelligent-ramanujan-n2rhla`. N
    - whether removing a device keeps or wipes the lockdown
 3. Report back in plain words: do we need new hardware before Dec 19, yes or no.
 
+## Findings (checked 2026-12-11 in Mandoe, Scalefusion and Gmail)
+
+**Answer: no new hardware is needed before Dec 19.**
+
+- **There are no Mandoe boxes.** Each side runs on one of the kiosk's own two internal PCs. Mandoe is only a Windows app on them (`%LocalAppData%\Programs\ids-player\Instant_Digital_Signage.exe`). The note above saying "Mandoe sent one media player per side" is wrong.
+- **The PCs:** Windows 10 Pro, build 19045 (22H2), Intel x64. Ricky found in May 2026 that the processor can't take Windows 11. Pro means Windows' built-in kiosk mode (Assigned Access) is available.
+- **Ownership:** no lease, rental or return wording in any Mandoe or Embedded Works email. What MySyde bought from Mandoe was software licenses only.
+- **Mandoe cost:** 2 × 12-month licenses at $425 per side per year ($850/yr, about $35/month per side), bought through Embedded Works (Rich Amparo), quote Dec 22, 2025, keys sent Jan 23, 2026.
+- **When the license ends:** Mandoe stops being able to schedule or play. The PCs stay ours. Before then, Scalefusion's lockdown must be changed, because it is locked to the Mandoe app.
+- **Full-screen web zone in Mandoe:** possible (its "HTML page" widget once took over the whole screen by accident). But we don't need it: we can open the `/play` link in Edge on the PC itself.
+- **Scalefusion:** 2 devices enrolled, `QS_kiosk-01` and `QS_kiosk-02`, both these kiosk PCs, both online. Enrolled by Rich at Embedded Works, Kiosk mode, profile "QuickStart-Windows", Single App Mode locked to the Mandoe player. Cost $60 per device per year ($120/yr), paid Apr 21, 2026.
+- **Removing a device from Scalefusion:** expected to lift the lockdown, since the Scalefusion agent applies it. Not tested. Set up Windows kiosk mode first, then remove.
+- In Dec 2025 Rich suggested the same fallback we plan now: Windows kiosk mode with Edge on a web page.
+
 ## Then
 
 - Run `/code-review` plus 2 verifier agents on the branch (Marilyn's rule before anything goes to TEST).
