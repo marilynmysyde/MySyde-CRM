@@ -118,16 +118,30 @@ function jsonResponse(body: Record<string, unknown>, status = 200) {
   return new Response(JSON.stringify(body), { status, headers: { ...CORS, 'Content-Type': 'application/json' } })
 }
 
+// paid_on is the PACIFIC calendar day of the payment (fixed 2026-12-12). It
+// used to be the UTC day the webhook ran, so an evening charge (e.g. Oct 31,
+// 10:50 PM PT) landed on the next day, and a Dec 31 evening charge would have
+// counted in the wrong quarter for the Chamber payout. `paidAtSec` is the
+// Stripe unix-seconds timestamp of the payment; falls back to now.
+function pacificDay(paidAtSec?: number | null): string {
+  const d = typeof paidAtSec === 'number' && paidAtSec > 0 ? new Date(paidAtSec * 1000) : new Date()
+  // en-CA formats as YYYY-MM-DD
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'America/Los_Angeles', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(d)
+}
+
 async function logPayment(
   supabase: ReturnType<typeof createClient>,
   dealId: string, amount: number, stripeRef: string, note: string,
+  paidAtSec?: number | null,
 ): Promise<'logged' | 'duplicate'> {
   const { data: dup } = await supabase.from('payments').select('id').ilike('notes', `%${stripeRef}%`).limit(1)
   if (dup && dup.length) return 'duplicate'
   const { error } = await supabase.from('payments').insert({
     deal_id: dealId,
     amount,
-    paid_on: new Date().toISOString().slice(0, 10),
+    paid_on: pacificDay(paidAtSec),
     method: 'stripe',
     notes: `${note} Stripe: ${stripeRef}.`,
   })
@@ -177,7 +191,8 @@ async function handleInvoicePaid(invoice: Record<string, any>) {
     return jsonResponse({ skipped: true, reason: 'could not match to exactly one deal' })
   }
 
-  const result = await logPayment(supabase, byAmount[0].id, amount, invoice.id, 'Recurring monthly charge (auto-logged).')
+  const paidAt: number | null = invoice.status_transitions?.paid_at ?? invoice.created ?? null
+  const result = await logPayment(supabase, byAmount[0].id, amount, invoice.id, 'Recurring monthly charge (auto-logged).', paidAt)
   return jsonResponse({ success: true, payment: result, deal_id: byAmount[0].id })
 }
 
@@ -380,7 +395,7 @@ Deno.serve(async (req) => {
     // skip them here to avoid a double entry. Never blocks the sale flow.
     if (session.mode === 'payment' && session.amount_total) {
       try {
-        await logPayment(supabase, deal.id, session.amount_total / 100, session.id, 'One-time checkout payment (auto-logged).')
+        await logPayment(supabase, deal.id, session.amount_total / 100, session.id, 'One-time checkout payment (auto-logged).', session.created ?? null)
       } catch (_err) { /* ledger is best-effort here; the sale flow continues */ }
     }
 
