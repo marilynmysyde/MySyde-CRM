@@ -395,7 +395,7 @@ Deno.serve(async (req) => {
     // skip them here to avoid a double entry. Never blocks the sale flow.
     if (session.mode === 'payment' && session.amount_total) {
       try {
-        await logPayment(supabase, deal.id, session.amount_total / 100, session.id, 'One-time checkout payment (auto-logged).', session.created ?? null)
+        await logPayment(supabase, deal.id, session.amount_total / 100, session.id, 'One-time checkout payment (auto-logged).', event.created ?? null)
       } catch (_err) { /* ledger is best-effort here; the sale flow continues */ }
     }
 
