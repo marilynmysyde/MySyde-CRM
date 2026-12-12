@@ -133,6 +133,13 @@ function pacificDay(paidAtSec?: number | null): string {
   return `${get('year')}-${get('month')}-${get('day')}`
 }
 
+// YYYY-MM-DD + whole months, on the calendar date only (no clock, so no time
+// zone can shift it). Same overflow as Date#setMonth (Jan 31 + 1 → Mar 3).
+function addMonthsToDay(day: string, months: number): string {
+  const [y, m, d] = day.split('-').map(Number)
+  return new Date(Date.UTC(y, m - 1 + months, d)).toISOString().slice(0, 10)
+}
+
 async function logPayment(
   supabase: ReturnType<typeof createClient>,
   dealId: string, amount: number, stripeRef: string, note: string,
@@ -321,7 +328,9 @@ Deno.serve(async (req) => {
       contactId = newContact.id
     }
 
-    const today = new Date()
+    // The sale's calendar day in Pacific time (was the UTC day: an evening
+    // checkout started the run, and the Mailerlite start date, a day late).
+    const startDay = pacificDay(event.created ?? null)
     const paymentLinkUrl = session.url ?? `https://buy.stripe.com/${paymentLinkId}`
 
     // Match a deal the team already entered by hand (e.g. Rosy's at the
@@ -350,7 +359,7 @@ Deno.serve(async (req) => {
       // Keep the hand-entered terms (rate, months, screen, run dates) —
       // those were negotiated. Just record the payment and move it forward.
       months = matchedDeal.months ?? catalogEntry.months
-      const paidNote = `Paid via self-serve Stripe checkout ${today.toISOString().slice(0, 10)}. Session: ${session.id}.`
+      const paidNote = `Paid via self-serve Stripe checkout ${startDay}. Session: ${session.id}.`
       const { data: updated, error: updErr } = await supabase
         .from('deals')
         .update({
@@ -364,8 +373,7 @@ Deno.serve(async (req) => {
       if (updErr) throw updErr
       deal = updated
     } else {
-      const runEnd = new Date(today)
-      runEnd.setMonth(runEnd.getMonth() + catalogEntry.months)
+      const runEndDay = addMonthsToDay(startDay, catalogEntry.months)
 
       const { data: created, error: dealErr } = await supabase
         .from('deals')
@@ -381,8 +389,8 @@ Deno.serve(async (req) => {
           monthly_rate: catalogEntry.monthly_rate,
           months: catalogEntry.months,
           design_status: 'none',
-          run_start: today.toISOString().slice(0, 10),
-          run_end: runEnd.toISOString().slice(0, 10),
+          run_start: startDay,
+          run_end: runEndDay,
           stripe_payment_link: paymentLinkUrl,
           notes: `Auto-created from self-serve Stripe checkout. Session: ${session.id}. Review placement_type/package_key and confirm run dates.`,
         })
@@ -401,8 +409,7 @@ Deno.serve(async (req) => {
       } catch (_err) { /* ledger is best-effort here; the sale flow continues */ }
     }
 
-    const runEnd = new Date(today)
-    runEnd.setMonth(runEnd.getMonth() + months)
+    const adEndDay = addMonthsToDay(startDay, months)
 
     // Mailerlite — Funnel 5 trigger
     await mailerliteUpsert(email, {
@@ -410,8 +417,8 @@ Deno.serve(async (req) => {
       business_name: businessName,
       advertiser_type: 'paid_launch',
       kiosk_ad_placement: catalogEntry.name,
-      kiosk_ad_start_date: today.toISOString().slice(0, 10),
-      kiosk_ad_end_date: runEnd.toISOString().slice(0, 10),
+      kiosk_ad_start_date: startDay,
+      kiosk_ad_end_date: adEndDay,
     })
 
     // Notify Marilyn — no closed sale should be silent
