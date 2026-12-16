@@ -24,7 +24,7 @@ import { supabase } from '../lib/supabase'
 // losing focus when someone taps into the app (fires once per focus change).
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const PLAYER_VERSION = 'player-1.1'
+export const PLAYER_VERSION = 'player-1.2'
 const CHECKIN_MS        = 60_000
 const VIDEO_MAX_MS      = 120_000   // safety net if a video never fires "ended"
 const FAILED_RETRY_MS   = 5_000     // a file that won't load is skipped after this
@@ -126,6 +126,76 @@ function AdMedia({ ad, onReady, onEnded, onFailed, loop = false }) {
   )
 }
 
+// ─── Touch lockdown: nothing on the screen leads out of the player ──────────
+// Windows kiosk mode runs Edge full screen, but Edge still has its own touch
+// gestures. Found on the sandbox kiosk (Dec 16, 2026):
+//   - a swipe in from the left edge = Edge "back", which left the player for
+//     Edge's start page (Bing search, the open web);
+//   - press-and-hold selected text and opened Edge's Copy / Search menu.
+// The kiosk app inside the iframe blocks the same things on its own page.
+function useKioskLockdown() {
+  useEffect(() => {
+    const html = document.documentElement
+    const body = document.body
+    const saved = [html, body].map(el => el.getAttribute('style'))
+    for (const el of [html, body]) {
+      el.style.overscrollBehavior = 'none'   // no swipe-to-go-back, no pull-to-refresh
+      el.style.userSelect = 'none'
+      el.style.webkitUserSelect = 'none'
+      el.style.webkitTouchCallout = 'none'
+    }
+    const block = e => e.preventDefault()
+    document.addEventListener('contextmenu', block)
+    document.addEventListener('selectstart', block)
+    document.addEventListener('dragstart', block)
+
+    // Back stop (second line of defence after overscroll-behavior): keep one
+    // extra player entry on top of the history, so a "back" lands on the
+    // player again instead of Edge's start page. Edge treats an entry added
+    // before anyone touched the page as skippable until the first touch (a
+    // touch inside the kiosk app counts too), so after boot the swipe block
+    // above carries it alone. Touches and app activity put the entry back if
+    // a "back" used it up. One entry only: reloads and touches never pile up
+    // history (here() does nothing while the entry is on top).
+    const here = () => {
+      if (history.state?.mysydePlayer) return
+      history.pushState({ mysydePlayer: true }, '', window.location.href)
+    }
+    const onMessage = e => { if (e.data?.type === 'mysyde:activity') here() }
+    here()
+    window.addEventListener('popstate', here)
+    window.addEventListener('pointerdown', here, true)
+    window.addEventListener('message', onMessage)
+
+    return () => {
+      [html, body].forEach((el, i) => {
+        if (saved[i] === null) el.removeAttribute('style'); else el.setAttribute('style', saved[i])
+      })
+      document.removeEventListener('contextmenu', block)
+      document.removeEventListener('selectstart', block)
+      document.removeEventListener('dragstart', block)
+      window.removeEventListener('popstate', here)
+      window.removeEventListener('pointerdown', here, true)
+      window.removeEventListener('message', onMessage)
+    }
+  }, [])
+}
+
+// The kiosk app is built for the panel at 100% Windows scaling (2160 × 2304
+// CSS px in the middle). A new Windows account can pick a bigger "recommended"
+// scaling, which squeezes the app and cuts off its bottom. Undo whatever
+// scaling Windows uses so the app always gets the real screen pixels.
+function useDevicePixelRatio() {
+  const [dpr, setDpr] = useState(() => window.devicePixelRatio || 1)
+  useEffect(() => {
+    const mq = window.matchMedia(`(resolution: ${dpr}dppx)`)
+    const onChange = () => setDpr(window.devicePixelRatio || 1)
+    mq.addEventListener('change', onChange)
+    return () => mq.removeEventListener('change', onChange)
+  }, [dpr])
+  return dpr
+}
+
 // ─── Crash safety: a render error shows the dark screen, then reloads ───────
 
 class PlayerErrorBoundary extends Component {
@@ -138,6 +208,7 @@ class PlayerErrorBoundary extends Component {
 }
 
 export default function Player() {
+  useKioskLockdown()
   return (
     <PlayerErrorBoundary>
       <PlayerScreen />
@@ -151,6 +222,10 @@ function PlayerScreen() {
   const { screenKey } = useParams()
   const [params] = useSearchParams()
   const preview = params.get('preview') === '1'
+  // Undo Windows scaling on the kiosk itself. A staff preview on a laptop
+  // (landscape, often a 2x Retina screen or browser zoom) keeps the old look.
+  const screenDpr = useDevicePixelRatio()
+  const dpr = !preview || window.innerHeight > window.innerWidth ? screenDpr : 1
 
   const [playlist, setPlaylist] = useState(() => readJson(cacheKey(screenKey)))
   const [status, setStatus] = useState('loading') // loading | ok | offline | unknown
@@ -377,7 +452,16 @@ function PlayerScreen() {
             ref={iframeRef}
             src={screen.app_url}
             title="MySyde kiosk app"
-            className="absolute inset-0 w-full h-full border-0"
+            className="absolute top-0 left-0 border-0"
+            // Drawn at the screen's real pixel size, then shrunk back to fit,
+            // so Windows scaling never changes the app's layout.
+            style={{
+              // +1 screen px so rounding at 125% / 150% never leaves a dark sliver.
+              width: dpr === 1 ? '100%' : `calc(${dpr * 100}% + ${dpr}px)`,
+              height: dpr === 1 ? '100%' : `calc(${dpr * 100}% + ${dpr}px)`,
+              transform: dpr === 1 ? undefined : `scale(${1 / dpr})`,
+              transformOrigin: '0 0',
+            }}
             // No top-navigation or pop-ups: the app can never take the screen off the player.
             sandbox="allow-scripts allow-same-origin allow-forms"
             allow="geolocation; clipboard-write"
