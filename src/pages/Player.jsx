@@ -1,6 +1,7 @@
 import { Component, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { supabase } from '../lib/supabase'
+import { fitStyle } from '../lib/screenFit'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // MySyde screen player: what each kiosk side shows full screen (replaces Mandoe).
@@ -24,7 +25,7 @@ import { supabase } from '../lib/supabase'
 // losing focus when someone taps into the app (fires once per focus change).
 // ─────────────────────────────────────────────────────────────────────────────
 
-export const PLAYER_VERSION = 'player-1.2'
+export const PLAYER_VERSION = 'player-1.3'
 const CHECKIN_MS        = 60_000
 const VIDEO_MAX_MS      = 120_000   // safety net if a video never fires "ended"
 const FAILED_RETRY_MS   = 5_000     // a file that won't load is skipped after this
@@ -440,9 +441,12 @@ function PlayerScreen() {
     )
   }
 
+  // Outer = the whole screen; inner = the picture, pulled in when this screen
+  // has margins set (Screens → Settings).
   return (
-    <div className="fixed inset-0 bg-[#111827] grid overflow-hidden"
-         style={{ gridTemplateRows: '20% 60% 20%', cursor: preview ? 'auto' : 'none' }}>
+    <div className="fixed inset-0 bg-[#111827] overflow-hidden" style={{ cursor: preview ? 'auto' : 'none' }}>
+    <div className="w-full h-full grid overflow-hidden"
+         style={{ gridTemplateRows: '20% 60% 20%', ...fitStyle(screen?.fit) }}>
       <BannerZone ads={topAds} defaultSeconds={bannerSecs} onShow={onTop} label="Top banner" />
 
       <div className="relative w-full h-full overflow-hidden bg-[#111827]">
@@ -495,6 +499,7 @@ function PlayerScreen() {
         // Tiny marker only staff would notice: playing the saved playlist.
         <div className="fixed bottom-2 right-2 w-2 h-2 rounded-full bg-[#F59E0B]/70" />
       )}
+    </div>
     </div>
   )
 }

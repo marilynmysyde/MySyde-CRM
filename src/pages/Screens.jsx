@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { formatDistanceToNow } from 'date-fns'
 import { supabase } from '../lib/supabase'
+import { FIT_EDGES, FIT_MAX } from '../lib/screenFit'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Screens: our own kiosk ad system (replaces Mandoe + Scalefusion).
@@ -296,6 +297,9 @@ export default function Screens() {
 // ─── Add / edit a screen ─────────────────────────────────────────────────────
 
 function ScreenModal({ screen, kiosks, onClose, onSaved }) {
+  // The margin columns come from supabase/2026-12-23-screen-fit.sql. Without them,
+  // leave margins out so every other setting still saves.
+  const hasFit = Boolean(screen && 'fit_top' in screen)
   const [form, setForm] = useState(() => ({
     name:               screen?.name ?? '',
     kiosk_id:           screen?.kiosk_id ?? kiosks[0]?.id ?? '',
@@ -304,6 +308,7 @@ function ScreenModal({ screen, kiosks, onClose, onSaved }) {
     banner_seconds:     screen?.banner_seconds ?? 7,
     takeover_every_sec: screen?.takeover_every_sec ?? 60,
     takeover_seconds:   screen?.takeover_seconds ?? 10,
+    ...(hasFit && Object.fromEntries(FIT_EDGES.map(k => [`fit_${k}`, screen[`fit_${k}`]]))),
   }))
   const [saving, setSaving] = useState(false)
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }))
@@ -318,6 +323,7 @@ function ScreenModal({ screen, kiosks, onClose, onSaved }) {
       banner_seconds: Number(form.banner_seconds),
       takeover_every_sec: Number(form.takeover_every_sec),
       takeover_seconds: Number(form.takeover_seconds),
+      ...(hasFit && Object.fromEntries(FIT_EDGES.map(k => [`fit_${k}`, Number(form[`fit_${k}`])]))),
     }
     const { error } = screen
       ? await supabase.from('screens').update(row).eq('id', screen.id)
@@ -383,6 +389,22 @@ function ScreenModal({ screen, kiosks, onClose, onSaved }) {
         <p className="text-xs text-[#6B7280]">
           A takeover only shows when nobody has touched the screen for the "every" time. A tap closes it.
         </p>
+        {hasFit && <div>
+          <p className={labelCls}>Picture margins (%)</p>
+          <div className="grid grid-cols-4 gap-3">
+            {FIT_EDGES.map(k => (
+              <label key={k} className="text-xs text-[#6B7280] capitalize">
+                {k}
+                <input className={inputCls} type="number" min={0} max={FIT_MAX} step={0.01} value={form[`fit_${k}`]}
+                       onChange={e => set(`fit_${k}`, e.target.value)} />
+              </label>
+            ))}
+          </div>
+          <p className="text-xs text-[#6B7280] mt-1">
+            Only for a screen that cuts off the edges of the picture: raise the side that's cut off. 0 = full screen.
+            The screen picks it up within a minute. If nothing moves, press Reload screen once.
+          </p>
+        </div>}
         <div className="flex justify-between pt-2">
           {screen ? <button type="button" className="text-sm text-[#E11D48] hover:underline" onClick={remove}>Remove screen</button> : <span />}
           <div className="flex gap-2">
